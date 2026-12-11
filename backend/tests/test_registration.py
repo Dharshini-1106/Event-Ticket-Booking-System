@@ -13,8 +13,9 @@ def registration_client(monkeypatch):
     monkeypatch.setenv("MONGODB_DATABASE", "assessment_test_db")
     collection = MagicMock()
     collection.insert_one.return_value.inserted_id = "user-123"
+    events = MagicMock()
     database = MagicMock()
-    database.__getitem__.return_value = collection
+    database.__getitem__.side_effect = {"users": collection, "events": events}.__getitem__
     mongo_client = MagicMock()
     mongo_client.__getitem__.return_value = database
     app = create_app(mongo_client_factory=Mock(return_value=mongo_client))
@@ -113,8 +114,9 @@ def test_concurrent_duplicate_registrations_create_only_one_user(monkeypatch):
 
     monkeypatch.setenv("MONGODB_DATABASE", "assessment_test_db")
     collection = MagicMock()
+    events = MagicMock()
     database = MagicMock()
-    database.__getitem__.return_value = collection
+    database.__getitem__.side_effect = {"users": collection, "events": events}.__getitem__
     mongo_client = MagicMock()
     mongo_client.__getitem__.return_value = database
     insert_barrier = Barrier(2)
@@ -152,8 +154,9 @@ def test_registration_is_unavailable_when_index_initialization_fails(monkeypatch
     monkeypatch.setenv("MONGODB_DATABASE", "assessment_test_db")
     collection = MagicMock()
     collection.create_index.side_effect = PyMongoError("database unavailable")
+    events = MagicMock()
     database = MagicMock()
-    database.__getitem__.return_value = collection
+    database.__getitem__.side_effect = {"users": collection, "events": events}.__getitem__
     mongo_client = MagicMock()
     mongo_client.__getitem__.return_value = database
     app = create_app(mongo_client_factory=Mock(return_value=mongo_client))

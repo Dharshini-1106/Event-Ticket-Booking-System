@@ -1,4 +1,7 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from datetime import datetime, timezone
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 class UserRegistrationRequest(BaseModel):
@@ -48,3 +51,96 @@ class UserResponse(BaseModel):
     name: str
     email: EmailStr
     role: str
+
+
+class EventCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=200)
+    venue: str = Field(min_length=1, max_length=200)
+    category: Literal["concert", "conference", "sports", "theatre"]
+    event_date_time: datetime
+    ticket_price: float = Field(ge=0, allow_inf_nan=False)
+    total_seats: int = Field(gt=0, strict=True)
+
+    @field_validator("event_code", mode="before")
+    @classmethod
+    def normalize_event_code(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("name", "venue", mode="before")
+    @classmethod
+    def trim_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("name", "venue")
+    @classmethod
+    def require_nonblank_text(cls, value: str) -> str:
+        if not value:
+            raise ValueError("This field must not be empty.")
+        return value
+
+    @field_validator("event_date_time")
+    @classmethod
+    def normalize_aware_datetime(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Event date and time must include a timezone.")
+        return value.astimezone(timezone.utc)
+
+
+class EventUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_code: str | None = Field(default=None, min_length=1, max_length=64)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    venue: str | None = Field(default=None, min_length=1, max_length=200)
+    category: Literal["concert", "conference", "sports", "theatre"] | None = None
+    event_date_time: datetime | None = None
+    ticket_price: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    total_seats: int | None = Field(default=None, gt=0, strict=True)
+
+    @field_validator("event_code", mode="before")
+    @classmethod
+    def normalize_optional_event_code(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("name", "venue", mode="before")
+    @classmethod
+    def trim_optional_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("name", "venue")
+    @classmethod
+    def require_nonblank_optional_text(cls, value):
+        if value is not None and not value:
+            raise ValueError("This field must not be empty.")
+        return value
+
+    @field_validator("event_date_time")
+    @classmethod
+    def normalize_optional_aware_datetime(cls, value):
+        if value is not None:
+            if value.tzinfo is None or value.utcoffset() is None:
+                raise ValueError("Event date and time must include a timezone.")
+            return value.astimezone(timezone.utc)
+        return value
+
+    @model_validator(mode="after")
+    def reject_empty_or_null_updates(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one event field must be provided.")
+        if any(getattr(self, field) is None for field in self.model_fields_set):
+            raise ValueError("Updated event fields cannot be null.")
+        return self
+
+
+class EventResponse(BaseModel):
+    id: str
+    event_code: str
+    name: str
+    venue: str
+    category: str
+    event_date_time: datetime
+    ticket_price: float
+    total_seats: int
+    available_seats: int
+    created_at: datetime
