@@ -94,6 +94,10 @@ export default function AdminEventsPage() {
     return () => { active = false }
   }, [user, refreshKey])
 
+  if (user?.role !== 'admin') {
+    return <p className="p-8 text-center text-slate-600" role="status">Checking administrator access...</p>
+  }
+
   function updateField(event) {
     const { name, value } = event.target
     setForm((current) => ({ ...current, [name]: value }))

@@ -33,7 +33,7 @@ function toDateTimeBoundary(date, endOfDay = false) {
 }
 
 export default function EventsPage() {
-  const { user } = useAuth()
+  const { signOut, user } = useAuth()
   const [events, setEvents] = useState([])
   const [page, setPage] = useState(1)
   const [hasNextPage, setHasNextPage] = useState(false)
@@ -69,6 +69,11 @@ export default function EventsPage() {
       })
       .catch((requestError) => {
         if (!active) return
+        if (requestError.status === 401) {
+          signOut()
+          navigate('/login')
+          return
+        }
         setError(requestError.message)
         setHasNextPage(false)
       })

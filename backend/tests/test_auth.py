@@ -112,6 +112,7 @@ def test_invalid_login_returns_same_generic_401(auth_client, payload):
 
 def test_login_reports_missing_jwt_secret_safely(auth_client, monkeypatch):
     client, _, user = auth_client
+    monkeypatch.setattr("app.config.load_dotenv", lambda: None)
     monkeypatch.delenv("JWT_SECRET_KEY")
 
     response = client.post(
