@@ -144,3 +144,20 @@ class EventResponse(BaseModel):
     total_seats: int
     available_seats: int
     created_at: datetime
+
+
+class BookingCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ticket_quantity: int = Field(ge=1, strict=True)
+
+
+class BookingResponse(BaseModel):
+    id: str
+    user_id: str
+    event_id: str
+    ticket_quantity: int
+    ticket_price: float
+    total_price: float
+    booking_date: datetime
+    status: Literal["confirmed"]

@@ -9,6 +9,7 @@ from pymongo.errors import PyMongoError
 
 from app.database import create_mongo_client, get_database
 from app.routers.auth import router as auth_router
+from app.routers.bookings import router as bookings_router
 from app.routers.events import router as events_router
 from app.services.events import initialize_event_indexes
 from app.services.users import initialize_user_indexes
@@ -52,6 +53,7 @@ def create_app(
     api = FastAPI(title="Event Ticket Booking API", lifespan=lifespan)
     api.include_router(auth_router)
     api.include_router(events_router)
+    api.include_router(bookings_router)
 
     @api.get("/health")
     def health_check() -> dict[str, str]:
