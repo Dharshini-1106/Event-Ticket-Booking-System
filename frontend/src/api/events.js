@@ -4,3 +4,15 @@ export function getUpcomingEvents({ limit, skip }) {
   const query = new URLSearchParams({ limit: String(limit), skip: String(skip) })
   return apiRequest(`/api/events?${query.toString()}`)
 }
+
+export function searchUpcomingEvents({ limit, skip, ...filters }) {
+  const query = new URLSearchParams({ limit: String(limit), skip: String(skip) })
+
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== '' && value !== undefined && value !== null) {
+      query.set(key, String(value))
+    }
+  })
+
+  return apiRequest(`/api/events/search?${query.toString()}`)
+}
