@@ -1,0 +1,50 @@
+import logging
+from contextlib import asynccontextmanager
+from typing import Callable
+
+from fastapi import FastAPI
+from pymongo import MongoClient
+from pymongo.database import Database
+
+from app.database import create_mongo_client, get_database
+
+logger = logging.getLogger(__name__)
+
+
+def create_app(
+    mongo_client_factory: Callable[[], MongoClient] = create_mongo_client,
+) -> FastAPI:
+    """Build the API and manage one optional MongoDB client per app lifespan."""
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        mongo_client = None
+        application.state.mongo_client = None
+        application.state.database = None
+
+        try:
+            try:
+                mongo_client = mongo_client_factory()
+                database: Database = get_database(mongo_client)
+            except RuntimeError as exc:
+                logger.warning("MongoDB unavailable; starting without database: %s", exc)
+            else:
+                application.state.mongo_client = mongo_client
+                application.state.database = database
+
+            yield
+        finally:
+            if mongo_client is not None:
+                mongo_client.close()
+
+    api = FastAPI(title="Event Ticket Booking API", lifespan=lifespan)
+
+    @api.get("/health")
+    def health_check() -> dict[str, str]:
+        """Report that the API process is running, independently of MongoDB."""
+        return {"status": "ok", "message": "Backend is running"}
+
+    return api
+
+
+app = create_app()
