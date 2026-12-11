@@ -30,6 +30,17 @@ def list_events(collection: Collection, query: dict, *, limit: int, skip: int) -
     return list(collection.find(query).sort("event_date_time", 1).skip(skip).limit(limit))
 
 
+def add_event_seats(collection: Collection, event_id: str, additional_seats: int) -> dict | None:
+    """Atomically grow total capacity and unbooked availability together."""
+    return collection.find_one_and_update(
+        {"_id": event_id},
+        {"$inc": {
+            "total_seats": additional_seats,
+            "available_seats": additional_seats,
+        }},
+        return_document=ReturnDocument.AFTER,
+    )
+
 def update_event(collection: Collection, event_id: str, fields: dict) -> dict | None:
     query = {"_id": event_id}
     if "total_seats" not in fields:

@@ -133,6 +133,11 @@ class EventUpdateRequest(BaseModel):
         return self
 
 
+class AddSeatsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    additional_seats: int = Field(gt=0, strict=True)
+
 class EventResponse(BaseModel):
     id: str
     event_code: str

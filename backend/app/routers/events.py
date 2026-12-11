@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.dependencies import get_current_user, require_admin
-from app.schemas import EventCreateRequest, EventResponse, EventUpdateRequest
+from app.schemas import AddSeatsRequest, EventCreateRequest, EventResponse, EventUpdateRequest
 from app.services.events import (
-    SeatCapacityError, delete_event, event_document, list_events, update_event,
+    SeatCapacityError, add_event_seats, delete_event, event_document, list_events, update_event,
 )
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -102,6 +102,26 @@ def search_events(
             query["ticket_price"]["$lte"] = max_price
     return _paged(_database(request)["events"], query, limit, skip)
 
+
+@router.post("/{event_id}/add-seats", response_model=EventResponse)
+def add_seats(
+    event_id: UUID,
+    payload: AddSeatsRequest,
+    request: Request,
+    _: dict = Depends(require_admin),
+):
+    database = _database(request)
+    try:
+        updated = add_event_seats(
+            database["events"], str(event_id), payload.additional_seats
+        )
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=503, detail="Event service is temporarily unavailable."
+        ) from exc
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Event not found.")
+    return _response(updated)
 
 @router.put("/{event_id}", response_model=EventResponse)
 def put_event(

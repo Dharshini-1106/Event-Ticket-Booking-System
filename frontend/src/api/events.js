@@ -35,6 +35,12 @@ export function updateEvent(eventId, event) {
   })
 }
 
+export function addEventSeats(eventId, additionalSeats) {
+  return apiRequest(`/api/events/${encodeURIComponent(eventId)}/add-seats`, {
+    method: 'POST',
+    body: { additional_seats: additionalSeats },
+  })
+}
 export function deleteEvent(eventId) {
   return apiRequest(`/api/events/${encodeURIComponent(eventId)}`, { method: 'DELETE' })
 }

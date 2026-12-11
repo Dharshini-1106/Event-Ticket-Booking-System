@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.config import JWTSettings
@@ -433,3 +434,112 @@ def test_update_rejects_total_seats_below_booked_tickets(event_client):
         "Total seats cannot be lower than the number of tickets already booked."
     )
     events.find_one_and_update.assert_called_once()
+
+
+def test_admin_can_add_seats_atomically(event_client):
+    event_id = str(uuid4())
+    updated = make_event(_id=event_id, total_seats=120, available_seats=80)
+    events = event_client["events"]
+    events.find_one_and_update.return_value = updated
+
+    response = event_client["client"].post(
+        f"/api/events/{event_id}/add-seats",
+        json={"additional_seats": 20},
+        headers=event_client["admin_headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == event_id
+    assert response.json()["total_seats"] == 120
+    assert response.json()["available_seats"] == 80
+    assert "_id" not in response.json()
+    query, update = events.find_one_and_update.call_args.args[:2]
+    assert query == {"_id": event_id}
+    assert update == {"$inc": {"total_seats": 20, "available_seats": 20}}
+    assert events.find_one_and_update.call_args.kwargs["return_document"] == ReturnDocument.AFTER
+
+
+def test_adding_seats_more_than_once_accumulates_each_increment(event_client):
+    event_id = str(uuid4())
+    events = event_client["events"]
+    events.find_one_and_update.side_effect = [
+        make_event(_id=event_id, total_seats=110, available_seats=70),
+        make_event(_id=event_id, total_seats=125, available_seats=85),
+    ]
+    client = event_client["client"]
+    headers = event_client["admin_headers"]
+
+    first = client.post(
+        f"/api/events/{event_id}/add-seats", json={"additional_seats": 10}, headers=headers
+    )
+    second = client.post(
+        f"/api/events/{event_id}/add-seats", json={"additional_seats": 15}, headers=headers
+    )
+
+    assert first.status_code == second.status_code == 200
+    assert second.json()["total_seats"] == 125
+    assert second.json()["available_seats"] == 85
+    assert [call.args[1] for call in events.find_one_and_update.call_args_list] == [
+        {"$inc": {"total_seats": 10, "available_seats": 10}},
+        {"$inc": {"total_seats": 15, "available_seats": 15}},
+    ]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{}, {"additional_seats": 0}, {"additional_seats": -3},
+     {"additional_seats": 1.5}, {"additional_seats": "many"}],
+)
+def test_add_seats_rejects_invalid_quantities(event_client, payload):
+    response = event_client["client"].post(
+        f"/api/events/{uuid4()}/add-seats",
+        json=payload,
+        headers=event_client["admin_headers"],
+    )
+    assert response.status_code == 422
+    event_client["events"].find_one_and_update.assert_not_called()
+
+
+def test_add_seats_rejects_normal_and_unauthenticated_users(event_client):
+    event_id = str(uuid4())
+    client = event_client["client"]
+    path = f"/api/events/{event_id}/add-seats"
+
+    forbidden = client.post(
+        path, json={"additional_seats": 5}, headers=event_client["user_headers"]
+    )
+    unauthenticated = client.post(path, json={"additional_seats": 5})
+
+    assert forbidden.status_code == 403
+    assert unauthenticated.status_code == 401
+    event_client["events"].find_one_and_update.assert_not_called()
+
+
+def test_add_seats_returns_404_for_missing_event(event_client):
+    event_client["events"].find_one_and_update.return_value = None
+    response = event_client["client"].post(
+        f"/api/events/{uuid4()}/add-seats",
+        json={"additional_seats": 5},
+        headers=event_client["admin_headers"],
+    )
+    assert response.status_code == 404
+
+
+def test_add_seats_returns_503_when_database_is_unavailable(event_client):
+    event_client["client"].app.state.database = None
+    response = event_client["client"].post(
+        f"/api/events/{uuid4()}/add-seats",
+        json={"additional_seats": 5},
+        headers=event_client["admin_headers"],
+    )
+    assert response.status_code == 503
+
+
+def test_add_seats_maps_database_errors_to_service_unavailable(event_client):
+    event_client["events"].find_one_and_update.side_effect = PyMongoError("write failed")
+    response = event_client["client"].post(
+        f"/api/events/{uuid4()}/add-seats",
+        json={"additional_seats": 5},
+        headers=event_client["admin_headers"],
+    )
+    assert response.status_code == 503

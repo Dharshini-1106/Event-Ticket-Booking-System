@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from 'react'
-import { createEvent, deleteEvent, getUpcomingEvents, updateEvent } from '../api/events.js'
+import { addEventSeats, createEvent, deleteEvent, getUpcomingEvents, updateEvent } from '../api/events.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import AppLayout from '../components/AppLayout.jsx'
 import { navigate } from '../utils/navigation.js'
@@ -62,6 +62,8 @@ export default function AdminEventsPage() {
   const [editingEvent, setEditingEvent] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [deletingId, setDeletingId] = useState(null)
+  const [addingSeatsId, setAddingSeatsId] = useState(null)
+  const [seatAmounts, setSeatAmounts] = useState({})
   const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
@@ -177,6 +179,36 @@ export default function AdminEventsPage() {
     }
   }
 
+  function updateSeatAmount(eventId, value) {
+    setSeatAmounts((current) => ({ ...current, [eventId]: value }))
+  }
+
+  async function handleAddSeats(submitEvent, event) {
+    submitEvent.preventDefault()
+    const additionalSeats = Number(seatAmounts[event.id] ?? 1)
+    if (!Number.isSafeInteger(additionalSeats) || additionalSeats < 1) {
+      setActionError('Enter a positive whole number of additional seats.')
+      return
+    }
+
+    setAddingSeatsId(event.id)
+    setActionError('')
+    setNotice('')
+    try {
+      const updated = await addEventSeats(event.id, additionalSeats)
+      setNotice(`Added ${additionalSeats} seats to “${updated.name}”. ${updated.available_seats} seats are now available.`)
+      setRefreshKey((current) => current + 1)
+    } catch (error) {
+      if (error.status === 401) {
+        signOut()
+        navigate('/login')
+        return
+      }
+      setActionError(apiErrorMessage(error))
+    } finally {
+      setAddingSeatsId(null)
+    }
+  }
   async function removeEvent(event) {
     if (deletingId || !window.confirm(`Delete “${event.name}”? This action cannot be undone.`)) return
     setDeletingId(event.id)
@@ -230,7 +262,7 @@ export default function AdminEventsPage() {
             <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-date-time">Event date and time</label><input className={inputClass} id="event-date-time" name="event_date_time" onChange={updateField} required type="datetime-local" value={form.event_date_time} /></div>
             <div><label className="text-sm font-semibold text-slate-700" htmlFor="ticket-price">Ticket price</label><input className={inputClass} id="ticket-price" min="0" name="ticket_price" onChange={updateField} required step="any" type="number" value={form.ticket_price} /></div>
             <div><label className="text-sm font-semibold text-slate-700" htmlFor="total-seats">Total seats</label><input className={inputClass} id="total-seats" min="1" name="total_seats" onChange={updateField} required step="1" type="number" value={form.total_seats} /><p className="mt-1 text-xs text-slate-500">When editing, the backend adjusts availability and prevents reducing below booked tickets.</p></div>
-            <div className="flex items-end"><button className="min-h-11 w-full rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60" disabled={submitting} type="submit">{submitting ? 'Saving…' : editingEvent ? 'Save changes' : 'Create event'}</button></div>
+            <div className="flex items-end"><button className="min-h-11 w-full rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60" disabled={submitting || Boolean(addingSeatsId) || Boolean(deletingId)} type="submit">{submitting ? 'Saving…' : editingEvent ? 'Save changes' : 'Create event'}</button></div>
             {formError && <p className="sm:col-span-2 lg:col-span-4" role="alert"><span className="text-sm font-medium text-red-700">{formError}</span></p>}
           </form>
         </section>
@@ -256,9 +288,28 @@ export default function AdminEventsPage() {
                     <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total seats</dt><dd className="mt-1 text-sm font-semibold text-slate-900">{event.total_seats}</dd></div>
                     <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Available seats</dt><dd className="mt-1 text-sm font-semibold text-slate-900">{event.available_seats}</dd></div>
                   </dl>
+                  <form className="mt-5 border-t border-slate-100 pt-4" onSubmit={(submitEvent) => handleAddSeats(submitEvent, event)}>
+                    <label className="text-sm font-semibold text-slate-700" htmlFor={`add-seats-${event.id}`}>Add seats</label>
+                    <p className="mt-1 text-xs text-slate-500">Current available seats: {event.available_seats}</p>
+                    <div className="mt-2 flex flex-col gap-3 sm:flex-row">
+                      <input
+                        className="min-h-10 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:max-w-40"
+                        id={`add-seats-${event.id}`}
+                        min="1"
+                        onChange={(inputEvent) => updateSeatAmount(event.id, inputEvent.target.value)}
+                        required
+                        step="1"
+                        type="number"
+                        value={seatAmounts[event.id] ?? '1'}
+                      />
+                      <button className="min-h-10 rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-wait disabled:opacity-60" disabled={Boolean(addingSeatsId) || submitting || Boolean(deletingId)} type="submit">
+                        {addingSeatsId === event.id ? 'Adding seats…' : 'Add seats'}
+                      </button>
+                    </div>
+                  </form>
                   <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-4">
-                    <button className="min-h-10 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 disabled:opacity-50" disabled={submitting || Boolean(deletingId)} onClick={() => startEditing(event)} type="button">Edit</button>
-                    <button className="min-h-10 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2 disabled:opacity-50" disabled={Boolean(deletingId) || submitting} onClick={() => removeEvent(event)} type="button">{deletingId === event.id ? 'Deleting…' : 'Delete'}</button>
+                    <button className="min-h-10 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 disabled:opacity-50" disabled={submitting || Boolean(deletingId) || Boolean(addingSeatsId)} onClick={() => startEditing(event)} type="button">Edit</button>
+                    <button className="min-h-10 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2 disabled:opacity-50" disabled={Boolean(deletingId) || submitting || Boolean(addingSeatsId)} onClick={() => removeEvent(event)} type="button">{deletingId === event.id ? 'Deleting…' : 'Delete'}</button>
                   </div>
                 </article>
               ))}
@@ -269,5 +320,3 @@ export default function AdminEventsPage() {
     </AppLayout>
   )
 }
-
-
