@@ -61,7 +61,7 @@ def test_create_client_and_select_database_successfully(monkeypatch):
 
 def test_app_lifespan_reuses_and_closes_its_client(monkeypatch):
     client = MagicMock()
-    expected_database = object()
+    expected_database = MagicMock()
     client.__getitem__.return_value = expected_database
     mongo_client_factory = Mock(return_value=client)
     monkeypatch.setenv("MONGODB_DATABASE", "assessment_test_db")
@@ -71,6 +71,7 @@ def test_app_lifespan_reuses_and_closes_its_client(monkeypatch):
         mongo_client_factory.assert_called_once_with()
         assert app.state.mongo_client is client
         assert app.state.database is expected_database
+        expected_database["users"].create_index.assert_called_once_with("email", unique=True)
         client.close.assert_not_called()
 
     client.close.assert_called_once_with()
