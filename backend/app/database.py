@@ -33,7 +33,7 @@ def create_mongo_client() -> MongoClient:
 def get_database(client: MongoClient) -> Database:
     """Select the configured database from an existing client."""
     load_dotenv()
-    database_name = os.getenv("MONGODB_DATABASE", "event_ticket_booking").strip()
+    database_name = os.getenv("MONGODB_DATABASE", "event_ticket_booking_db").strip()
     if not database_name:
         raise RuntimeError("MONGODB_DATABASE must contain a database name.")
 

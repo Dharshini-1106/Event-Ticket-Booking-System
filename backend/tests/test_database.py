@@ -79,3 +79,11 @@ def test_app_lifespan_reuses_and_closes_its_client(monkeypatch):
         client.close.assert_not_called()
 
     client.close.assert_called_once_with()
+
+
+def test_get_database_defaults_to_expected_database_name():
+    client = MagicMock()
+
+    database_module.get_database(client)
+
+    client.__getitem__.assert_called_once_with("event_ticket_booking_db")
