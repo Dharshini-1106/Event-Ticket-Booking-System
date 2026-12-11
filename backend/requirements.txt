@@ -7,3 +7,4 @@ pytest
 httpx
 pwdlib[argon2]
 email-validator
+PyJWT

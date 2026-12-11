@@ -69,7 +69,13 @@ def test_login_returns_signed_access_token_without_sensitive_fields(auth_client)
     assert response.status_code == 200
     body = response.json()
     assert body["token_type"] == "bearer"
-    assert len(body["access_token"].split(".")) == 3
+    token_parts = body["access_token"].split(".")
+    assert len(token_parts) == 3
+    padded_payload = token_parts[1] + "=" * (-len(token_parts[1]) % 4)
+    claims = json.loads(base64.urlsafe_b64decode(padded_payload))
+    assert claims["sub"] == user["_id"]
+    assert claims["role"] == user["role"]
+    assert claims["exp"] - claims["iat"] == 15 * 60
     assert "password" not in body
     assert "password_hash" not in body
     assert TEST_SECRET not in response.text
@@ -91,6 +97,7 @@ def test_login_normalizes_email(auth_client):
     "payload",
     [
         {"email": "unknown@example.com", "password": "correct-password"},
+        {"email": "not-an-email", "password": "correct-password"},
         {"email": "priya@example.com", "password": "incorrect-password"},
     ],
 )
@@ -143,6 +150,7 @@ def test_me_rejects_missing_bearer_token(auth_client):
     "token",
     [
         "not.a.valid-token",
+        create_test_token("user-123", secret="different-secret-that-is-long-enough"),
         create_test_token("user-123", expires_at=datetime(2000, 1, 1, tzinfo=timezone.utc)),
     ],
 )
@@ -154,6 +162,7 @@ def test_me_rejects_invalid_or_expired_token(auth_client, token):
 
 def test_me_rejects_token_for_deleted_user(auth_client):
     client, collection, user = auth_client
+    collection.find_one.side_effect = None
     collection.find_one.return_value = None
     token = create_test_token(user["_id"])
 
