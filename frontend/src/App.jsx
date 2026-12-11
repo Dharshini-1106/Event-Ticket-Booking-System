@@ -6,28 +6,9 @@ import LoginPage from './pages/LoginPage.jsx'
 import RegistrationPage from './pages/RegistrationPage.jsx'
 import EventsPage from './pages/EventsPage.jsx'
 import BookingsPage from './pages/BookingsPage.jsx'
+import AdminEventsPage from './pages/AdminEventsPage.jsx'
 import { useAuth } from './auth/AuthContext.jsx'
 import { navigate } from './utils/navigation.js'
-
-function AdminPlaceholder() {
-  const { user } = useAuth()
-
-  useEffect(() => {
-    if (user && user.role !== 'admin') navigate('/events')
-  }, [user])
-
-  if (user?.role !== 'admin') return null
-  return (
-    <AppLayout activePath="/admin">
-      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        <section className="rounded-2xl border border-blue-100 bg-white px-6 py-12 text-center shadow-sm">
-          <h1 className="text-2xl font-bold text-slate-900">Admin</h1>
-          <p className="mt-3 text-slate-600">Event management tools will be added in a later phase.</p>
-        </section>
-      </main>
-    </AppLayout>
-  )
-}
 
 function AppRoutes() {
   const [path, setPath] = useState(window.location.pathname)
@@ -41,7 +22,7 @@ function AppRoutes() {
   if (path === '/register') return <RegistrationPage />
   if (path === '/events' || path === '/') return <ProtectedRoute><EventsPage /></ProtectedRoute>
   if (path === '/bookings') return <ProtectedRoute><BookingsPage /></ProtectedRoute>
-  if (path === '/admin') return <ProtectedRoute><AdminPlaceholder /></ProtectedRoute>
+  if (path === '/admin') return <ProtectedRoute><AdminEventsPage /></ProtectedRoute>
   if (path === '/account') {
     navigate('/events')
     return <p className="p-8 text-center text-slate-600">Opening events…</p>

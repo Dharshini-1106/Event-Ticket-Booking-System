@@ -23,3 +23,18 @@ export function bookEvent(eventId, ticketQuantity) {
     body: { ticket_quantity: ticketQuantity },
   })
 }
+
+export function createEvent(event) {
+  return apiRequest('/api/events', { method: 'POST', body: event })
+}
+
+export function updateEvent(eventId, event) {
+  return apiRequest(`/api/events/${encodeURIComponent(eventId)}`, {
+    method: 'PUT',
+    body: event,
+  })
+}
+
+export function deleteEvent(eventId) {
+  return apiRequest(`/api/events/${encodeURIComponent(eventId)}`, { method: 'DELETE' })
+}

@@ -37,7 +37,7 @@ export default function AppLayout({ activePath, children }) {
             <NavigationLink href="/events" active={activePath === '/events'}>Events</NavigationLink>
             <NavigationLink href="/bookings" active={activePath === '/bookings'}>My Bookings</NavigationLink>
             {user?.role === 'admin' && (
-              <NavigationLink href="/admin" active={activePath === '/admin'}>Admin</NavigationLink>
+              <NavigationLink href="/admin" active={activePath === '/admin'}>Admin Events</NavigationLink>
             )}
           </nav>
 
