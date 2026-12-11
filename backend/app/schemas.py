@@ -161,3 +161,28 @@ class BookingResponse(BaseModel):
     total_price: float
     booking_date: datetime
     status: Literal["confirmed"]
+
+
+class EventHistoryDetails(BaseModel):
+    name: str
+    venue: str
+    category: str
+    event_date_time: datetime
+
+
+class BookingHistoryResponse(BaseModel):
+    id: str
+    event_id: str
+    ticket_quantity: int
+    ticket_price: float
+    total_price: float
+    booking_date: datetime
+    status: Literal["confirmed", "cancelled"]
+    event: EventHistoryDetails | None = None
+
+
+class BookingCancellationResponse(BaseModel):
+    id: str
+    event_id: str
+    ticket_quantity: int
+    status: Literal["cancelled"]
