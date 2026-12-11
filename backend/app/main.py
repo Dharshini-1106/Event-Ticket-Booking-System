@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from typing import Callable
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pymongo import MongoClient
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
@@ -52,6 +53,13 @@ def create_app(
                 mongo_client.close()
 
     api = FastAPI(title="Event Ticket Booking API", lifespan=lifespan)
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
     api.include_router(auth_router)
     api.include_router(events_router)
     api.include_router(bookings_router)
