@@ -43,6 +43,7 @@ export default function EventsPage() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [appliedSearch, setAppliedSearch] = useState(null)
+  const [bookingConfirmation, setBookingConfirmation] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -109,6 +110,11 @@ export default function EventsPage() {
 
   function refreshEvents() {
     setRefreshKey((current) => current + 1)
+  }
+
+  function handleBookingSuccess(eventId, booking) {
+    setBookingConfirmation({ eventId, booking })
+    refreshEvents()
   }
 
   const isFiltering = appliedSearch !== null
@@ -201,7 +207,16 @@ export default function EventsPage() {
           )}
           {!loading && !error && events.length > 0 && (
             <>
-              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{events.map((event) => <EventCard event={event} key={event.id} />)}</div>
+              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                {events.map((event) => (
+                  <EventCard
+                    booking={bookingConfirmation?.eventId === event.id ? bookingConfirmation.booking : null}
+                    event={event}
+                    key={event.id}
+                    onBookingSuccess={(booking) => handleBookingSuccess(event.id, booking)}
+                  />
+                ))}
+              </div>
               <nav aria-label="Event pages" className="mt-8 flex items-center justify-between border-t border-slate-200 pt-5">
                 <button className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" disabled={loading || page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} type="button">Previous</button>
                 <span aria-live="polite" className="text-sm text-slate-600">Page {page}</span>
