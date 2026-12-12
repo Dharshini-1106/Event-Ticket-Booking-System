@@ -157,7 +157,11 @@ class EventResponse(BaseModel):
 class BookingCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    ticket_quantity: int = Field(ge=1, strict=True)
+    ticket_quantity: int = Field(
+        ge=1,
+        strict=True,
+        validation_alias=AliasChoices("tickets", "ticket_quantity"),
+    )
 
 
 class BookingResponse(BaseModel):

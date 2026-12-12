@@ -20,7 +20,7 @@ export function searchUpcomingEvents({ limit, skip, ...filters }) {
 export function bookEvent(eventId, ticketQuantity) {
   return apiRequest(`/api/events/${encodeURIComponent(eventId)}/book`, {
     method: 'POST',
-    body: { ticket_quantity: ticketQuantity },
+    body: { tickets: ticketQuantity },
   })
 }
 

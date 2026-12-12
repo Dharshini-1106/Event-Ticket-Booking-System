@@ -133,6 +133,20 @@ def test_booking_multiple_tickets_deducts_all_seats(booking_client):
     assert state["event"]["available_seats"] == 7
 
 
+def test_booking_accepts_assessment_tickets_request_field(booking_client):
+    state = booking_client
+    response = state["client"].post(
+        f"/api/events/{state['event']['_id']}/book",
+        json={"tickets": 2},
+        headers=state["headers"],
+    )
+
+    assert response.status_code == 201
+    assert response.json()["ticket_quantity"] == 2
+    assert state["event"]["available_seats"] == 8
+    assert state["stored_bookings"][0]["ticket_quantity"] == 2
+
+
 @pytest.mark.parametrize("quantity", [0, -1, 1.5, "invalid"])
 def test_invalid_ticket_quantity_is_rejected(booking_client, quantity):
     state = booking_client
