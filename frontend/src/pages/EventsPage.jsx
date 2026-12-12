@@ -3,12 +3,12 @@ import { getUpcomingEvents, searchUpcomingEvents } from '../api/events.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import AppLayout from '../components/AppLayout.jsx'
 import EventCard from '../components/EventCard.jsx'
+import { EVENT_CATEGORIES } from '../constants/eventCategories.js'
 
 const PAGE_SIZE = 9
 const EMPTY_FILTERS = {
   name: '', venue: '', category: '', date_from: '', date_to: '', min_price: '', max_price: '',
 }
-const CATEGORIES = ['concert', 'conference', 'sports', 'theatre']
 const fieldClass = 'mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-100'
 
 function LoadingCards() {
@@ -156,7 +156,7 @@ export default function EventsPage() {
               <label className="text-sm font-semibold text-slate-700" htmlFor="event-category">Category</label>
               <select className={fieldClass} id="event-category" name="category" onChange={updateFilter} value={filters.category}>
                 <option value="">All categories</option>
-                {CATEGORIES.map((category) => <option key={category} value={category}>{category[0].toUpperCase() + category.slice(1)}</option>)}
+                {EVENT_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
               </select>
             </div>
             <div className="grid grid-cols-2 gap-3">

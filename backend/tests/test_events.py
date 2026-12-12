@@ -156,7 +156,7 @@ def test_duplicate_event_code_returns_conflict(event_client):
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"category": "festival"},
+        {"category": "miscellaneous"},
         {"ticket_price": -1},
         {"total_seats": 0},
         {"total_seats": 1.5},
@@ -543,3 +543,44 @@ def test_add_seats_maps_database_errors_to_service_unavailable(event_client):
         headers=event_client["admin_headers"],
     )
     assert response.status_code == 503
+
+@pytest.mark.parametrize("category", ["workshop", "festival", "exhibition", "comedy_show"])
+def test_admin_can_create_each_additional_supported_category(event_client, category):
+    response = event_client["client"].post(
+        "/api/events",
+        json=valid_event_payload(category=category),
+        headers=event_client["admin_headers"],
+    )
+
+    assert response.status_code == 201
+    assert response.json()["category"] == category
+    assert event_client["events"].insert_one.call_args.args[0]["category"] == category
+
+
+@pytest.mark.parametrize("category", ["workshop", "festival", "exhibition", "comedy_show"])
+def test_event_search_accepts_each_additional_supported_category(event_client, category):
+    event_client["events"].find.return_value = FakeCursor([])
+
+    response = event_client["client"].get(
+        "/api/events/search", params={"category": category}, headers=event_client["user_headers"]
+    )
+
+    assert response.status_code == 200
+    assert event_client["events"].find.call_args.args[0]["category"] == category
+
+
+@pytest.mark.parametrize("category", ["workshop", "festival", "exhibition", "comedy_show"])
+def test_admin_can_update_event_to_each_additional_supported_category(event_client, category):
+    event_id = str(uuid4())
+    event_client["events"].find_one_and_update.return_value = make_event(
+        _id=event_id, category=category
+    )
+
+    response = event_client["client"].put(
+        f"/api/events/{event_id}",
+        json={"category": category},
+        headers=event_client["admin_headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["category"] == category

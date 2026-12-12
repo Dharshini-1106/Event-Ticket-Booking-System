@@ -3,6 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+EVENT_CATEGORIES = ("concert", "conference", "sports", "theatre", "workshop", "festival", "exhibition", "comedy_show")
+EventCategory = Literal["concert", "conference", "sports", "theatre", "workshop", "festival", "exhibition", "comedy_show"]
+
 
 class UserRegistrationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -58,7 +61,7 @@ class EventCreateRequest(BaseModel):
     event_code: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=200)
     venue: str = Field(min_length=1, max_length=200)
-    category: Literal["concert", "conference", "sports", "theatre"]
+    category: EventCategory
     event_date_time: datetime
     ticket_price: float = Field(ge=0, allow_inf_nan=False)
     total_seats: int = Field(gt=0, strict=True)
@@ -93,7 +96,7 @@ class EventUpdateRequest(BaseModel):
     event_code: str | None = Field(default=None, min_length=1, max_length=64)
     name: str | None = Field(default=None, min_length=1, max_length=200)
     venue: str | None = Field(default=None, min_length=1, max_length=200)
-    category: Literal["concert", "conference", "sports", "theatre"] | None = None
+    category: EventCategory | None = None
     event_date_time: datetime | None = None
     ticket_price: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     total_seats: int | None = Field(default=None, gt=0, strict=True)

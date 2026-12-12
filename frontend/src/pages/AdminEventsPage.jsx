@@ -2,6 +2,7 @@
 import { addEventSeats, createEvent, deleteEvent, getUpcomingEvents, updateEvent } from '../api/events.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import AppLayout from '../components/AppLayout.jsx'
+import { EVENT_CATEGORIES } from '../constants/eventCategories.js'
 import { navigate } from '../utils/navigation.js'
 
 const EMPTY_FORM = {
@@ -13,7 +14,6 @@ const EMPTY_FORM = {
   ticket_price: '',
   total_seats: '',
 }
-const CATEGORIES = ['concert', 'conference', 'sports', 'theatre']
 const inputClass = 'mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100'
 
 function formatDate(value) {
@@ -262,7 +262,7 @@ export default function AdminEventsPage() {
             <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-code">Event code</label><input className={inputClass} id="event-code" maxLength="64" name="event_code" onChange={updateField} required value={form.event_code} /></div>
             <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-name">Event name</label><input className={inputClass} id="event-name" maxLength="200" name="name" onChange={updateField} required value={form.name} /></div>
             <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-venue">Venue</label><input className={inputClass} id="event-venue" maxLength="200" name="venue" onChange={updateField} required value={form.venue} /></div>
-            <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-category">Category</label><select className={inputClass} id="event-category" name="category" onChange={updateField} required value={form.category}>{CATEGORIES.map((category) => <option key={category} value={category}>{category[0].toUpperCase() + category.slice(1)}</option>)}</select></div>
+            <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-category">Category</label><select className={inputClass} id="event-category" name="category" onChange={updateField} required value={form.category}>{EVENT_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></div>
             <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-date-time">Event date and time</label><input className={inputClass} id="event-date-time" name="event_date_time" onChange={updateField} required type="datetime-local" value={form.event_date_time} /></div>
             <div><label className="text-sm font-semibold text-slate-700" htmlFor="ticket-price">Ticket price</label><input className={inputClass} id="ticket-price" min="0" name="ticket_price" onChange={updateField} required step="any" type="number" value={form.ticket_price} /></div>
             <div><label className="text-sm font-semibold text-slate-700" htmlFor="total-seats">Total seats</label><input className={inputClass} id="total-seats" min="1" name="total_seats" onChange={updateField} required step="1" type="number" value={form.total_seats} /><p className="mt-1 text-xs text-slate-500">When editing, the backend adjusts availability and prevents reducing below booked tickets.</p></div>

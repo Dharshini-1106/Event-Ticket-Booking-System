@@ -1,13 +1,12 @@
 from datetime import datetime, timezone
 import re
-from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.dependencies import get_current_user, require_admin
-from app.schemas import AddSeatsRequest, EventCreateRequest, EventResponse, EventUpdateRequest
+from app.schemas import AddSeatsRequest, EventCategory, EventCreateRequest, EventResponse, EventUpdateRequest
 from app.services.events import (
     SeatCapacityError, add_event_seats, delete_event, event_document, list_events, update_event,
 )
@@ -67,7 +66,7 @@ def get_events(
 @router.get("/search", response_model=list[EventResponse])
 def search_events(
     request: Request, name: str | None = None, venue: str | None = None,
-    category: Literal["concert", "conference", "sports", "theatre"] | None = None,
+    category: EventCategory | None = None,
     date_from: datetime | None = None, date_to: datetime | None = None,
     min_price: float | None = Query(default=None, ge=0),
     max_price: float | None = Query(default=None, ge=0),
