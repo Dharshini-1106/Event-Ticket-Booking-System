@@ -302,11 +302,17 @@ The frontend tests cover ticket quantity validation and total price calculation,
 
 ## TDD and Git Workflow
 
-Use Red-Green-Refactor: first write a focused test that fails for the missing behavior, implement the smallest change that makes it pass, then improve the code while keeping the test suite passing. Keep commits meaningful and scoped so each one records a coherent change and makes progress easy to review. For every commit that used AI assistance, the assessment requires an AI co-author trailer after two blank lines, using the AI tool name and the assessment's prescribed address: `Co-authored-by: <AI tool name> <AI@users.noreply.github.com>`.
+I used backend tests to check registration, authentication, event management, booking, seat availability, and cancellation behavior. The Git history shows `backend/tests/test_auth.py` added in commit `4d2b6d8` before the JWT authentication implementation in `941a757`, providing test-first ordering for authentication. The history does not record a failing test run, and tests for several other backend features were committed alongside their implementations, so it does not establish a complete Red-Green-Refactor sequence for the whole project.
+
+I ran the backend test suite with `pytest` and the frontend tests with `npm test`; the latest observed results were 161 backend tests and 3 frontend tests passing. The backend workflow tests use mocks and fakes, and the frontend tests cover ticket quantity validation and total price calculation rather than complete browser workflows. See [`TEST_REPORT.md`](TEST_REPORT.md) for the results and limitations.
+
+I used Git commits to record project progress. The history contains AI co-author trailers, but earlier AI-assisted commits do not all use the assessment's required address and spacing. Commit `e614115` uses `Co-authored-by: Codex <AI@users.noreply.github.com>` with two blank lines before the trailer; the historical commits should not be described as uniformly compliant.
 
 ## My AI Usage
 
-I used ChatGPT to discuss the assessment, refine requirements, and plan and review the submission documentation.
+I used ChatGPT and Codex as supporting tools during the development of this project.
+
+I came up with the initial ideas, identified the required features, and planned the application's workflow. I used ChatGPT to discuss technical approaches, clarify concepts, explore implementation possibilities, and understand how different components could work together.
 
 I also used Codex as a coding assistant to help with implementation, debugging, writing and improving test cases, reviewing code, and running verification commands.
 
