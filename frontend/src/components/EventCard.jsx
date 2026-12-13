@@ -79,8 +79,8 @@ export default function EventCard({ event, booking, onBookingSuccess }) {
   }
 
   return (
-    <article aria-labelledby={`event-${event.id}`} className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg sm:p-6">
-      <CategoryImage category={event.category} imageFit="cover" className="mb-5 h-40 -mx-5 -mt-5 w-[calc(100%+2.5rem)] rounded-t-2xl sm:h-52 sm:-mx-6 sm:-mt-6 sm:w-[calc(100%+3rem)] lg:h-[260px]" />
+    <article aria-labelledby={`event-${event.id}`} className="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg">
+      <CategoryImage category={event.category} imageFit="cover" className="mb-4 h-36 -mx-4 -mt-4 w-[calc(100%+2rem)] rounded-t-2xl sm:h-40" />
       <div className="flex items-start justify-between gap-3">
         <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-800">{event.category}</span>
         <span className="text-right text-xs font-medium text-slate-500">{event.event_code}</span>
@@ -89,7 +89,7 @@ export default function EventCard({ event, booking, onBookingSuccess }) {
       <h2 id={`event-${event.id}`} className="mt-4 text-xl font-bold leading-snug text-slate-900">{event.name}</h2>
       <p className="mt-2 text-sm text-slate-600">{event.venue}</p>
 
-      <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-slate-100 pt-5">
+      <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-slate-100 pt-4">
         <div className="col-span-2">
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Date and time</dt>
           <dd className="mt-1 text-sm font-medium text-slate-800"><time dateTime={event.event_date_time}>{formatEventDate(event.event_date_time)}</time></dd>

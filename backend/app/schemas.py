@@ -1,11 +1,10 @@
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 EVENT_CATEGORIES = ("concert", "conference", "sports", "theatre", "workshop", "festival", "exhibition", "comedy_show")
 EventCategory = Literal["concert", "conference", "sports", "theatre", "workshop", "festival", "exhibition", "comedy_show"]
-
 
 class UserRegistrationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -198,3 +197,36 @@ class BookingCancellationResponse(BaseModel):
     event_id: str
     ticket_quantity: int
     status: Literal["cancelled"]
+
+class DashboardStatisticsResponse(BaseModel):
+    total_users: int
+    total_events: int
+    upcoming_events: int
+    total_bookings: int
+    confirmed_bookings: int
+    cancelled_bookings: int
+
+
+class AdminUserResponse(BaseModel):
+    id: str
+    name: str
+    email: EmailStr
+    created_at: datetime
+
+
+class AdminBookingUser(BaseModel):
+    name: str | None = None
+    email: EmailStr | None = None
+
+
+class AdminBookingResponse(BaseModel):
+    id: str
+    user_id: str
+    event_id: str
+    ticket_quantity: int
+    ticket_price: float
+    total_price: float
+    booking_date: datetime
+    status: Literal["confirmed", "cancelled"]
+    event: EventHistoryDetails | None = None
+    user: AdminBookingUser | None = None

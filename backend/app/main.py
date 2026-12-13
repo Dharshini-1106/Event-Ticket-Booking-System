@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 from contextlib import asynccontextmanager
 from typing import Callable
 
@@ -9,6 +9,7 @@ from pymongo.database import Database
 from pymongo.errors import PyMongoError
 
 from app.database import create_mongo_client, get_database
+from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
 from app.routers.bookings import router as bookings_router
 from app.routers.booking_history import router as booking_history_router
@@ -61,6 +62,7 @@ def create_app(
         allow_headers=["Authorization", "Content-Type"],
     )
     api.include_router(auth_router)
+    api.include_router(admin_router)
     api.include_router(events_router)
     api.include_router(bookings_router)
     api.include_router(booking_history_router)

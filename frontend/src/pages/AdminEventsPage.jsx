@@ -1,326 +1,204 @@
-﻿import { useEffect, useState } from 'react'
-import { addEventSeats, createEvent, deleteEvent, getUpcomingEvents, updateEvent } from '../api/events.js'
+import { useEffect, useMemo, useState } from 'react'
+import { addEventSeats, deleteEvent, getAllAdminEvents } from '../api/events.js'
 import { useAuth } from '../auth/AuthContext.jsx'
-import AppLayout from '../components/AppLayout.jsx'
+import AdminLayout from '../components/AdminLayout.jsx'
+import CategoryImage from '../components/CategoryImage.jsx'
 import { EVENT_CATEGORIES } from '../constants/eventCategories.js'
 import { navigate } from '../utils/navigation.js'
 
-const EMPTY_FORM = {
-  event_code: '',
-  name: '',
-  venue: '',
-  category: 'concert',
-  event_date_time: '',
-  ticket_price: '',
-  total_seats: '',
-}
-const inputClass = 'mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100'
+const PAGE_SIZE = 10
+const inputClass = 'min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100'
 
 function formatDate(value) {
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Date unavailable'
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
 }
-
+function formatTime(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Time unavailable' : new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(date)
+}
 function formatPrice(value) {
   return new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
 }
 
-function toLocalDateTime(value) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+function matchesFilters(event, filters) {
+  const search = filters.name.trim().toLowerCase()
+  if (search && !`${event.name} ${event.event_code}`.toLowerCase().includes(search)) return false
+  if (filters.venue.trim() && !event.venue.toLowerCase().includes(filters.venue.trim().toLowerCase())) return false
+  if (filters.category && event.category !== filters.category) return false
+  const eventTime = new Date(event.event_date_time).getTime()
+  if (filters.date_from && eventTime < new Date(`${filters.date_from}T00:00:00`).getTime()) return false
+  if (filters.date_to && eventTime > new Date(`${filters.date_to}T23:59:59.999`).getTime()) return false
+  if (filters.min_price !== '' && event.ticket_price < Number(filters.min_price)) return false
+  if (filters.max_price !== '' && event.ticket_price > Number(filters.max_price)) return false
+  return true
 }
 
-function apiErrorMessage(error) {
-  if (error.status === 401) return 'Your session has expired. Please sign in again.'
-  if (error.status === 403) return 'Administrator access is required for this action.'
-  if (error.status === 409) return error.message || 'This change conflicts with existing event data.'
-  if (error.status === 404) return 'This event could not be found. Refresh the event list and try again.'
-  if (error.status === 503) return 'The event service is temporarily unavailable. Please try again shortly.'
-  return error.message || 'The request could not be completed. Please try again.'
-}
-
-function LoadingEvents() {
-  return (
-    <div className="grid gap-4 lg:grid-cols-2" role="status" aria-label="Loading events">
-      {[1, 2].map((item) => <div className="animate-pulse rounded-2xl border border-blue-100 bg-white p-6" key={item}><div className="h-5 w-40 rounded bg-blue-100" /><div className="mt-4 h-4 w-2/3 rounded bg-slate-100" /></div>)}
-      <span className="sr-only">Loading events…</span>
-    </div>
-  )
+function SeatBadge({ seats }) {
+  return <span className="inline-flex min-w-16 justify-center rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">{seats.toLocaleString()}</span>
 }
 
 export default function AdminEventsPage() {
-  const { signOut, user } = useAuth()
+  const { signOut } = useAuth()
   const [events, setEvents] = useState([])
+  const [filters, setFilters] = useState({ name: '', venue: '', category: '', date_from: '', date_to: '', min_price: '', max_price: '' })
+  const [activeFilters, setActiveFilters] = useState({ name: '', venue: '', category: '', date_from: '', date_to: '', min_price: '', max_price: '' })
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [formError, setFormError] = useState('')
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
-  const [form, setForm] = useState(EMPTY_FORM)
-  const [editingEvent, setEditingEvent] = useState(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [deletingId, setDeletingId] = useState(null)
-  const [addingSeatsId, setAddingSeatsId] = useState(null)
-  const [seatAmounts, setSeatAmounts] = useState({})
   const [refreshKey, setRefreshKey] = useState(0)
+  const [seatEvent, setSeatEvent] = useState(null)
+  const [seatValue, setSeatValue] = useState('1')
+  const [savingSeats, setSavingSeats] = useState(false)
+  const [deletingId, setDeletingId] = useState(null)
 
   useEffect(() => {
-    if (user && user.role !== 'admin') navigate('/events')
-  }, [user])
+    const savedNotice = sessionStorage.getItem('admin_event_notice')
+    if (savedNotice) { setNotice(savedNotice); sessionStorage.removeItem('admin_event_notice') }
+  }, [])
 
   useEffect(() => {
-    if (user?.role !== 'admin') return undefined
     let active = true
     setLoading(true)
     setLoadError('')
-
-    getUpcomingEvents({ limit: 100, skip: 0 })
-      .then((result) => {
-        if (active) setEvents(result)
-      })
-      .catch((error) => {
-        if (!active) return
-        if (error.status === 401) {
-          signOut()
-          navigate('/login')
-          return
-        }
-        setLoadError(apiErrorMessage(error))
-      })
-      .finally(() => { if (active) setLoading(false) })
-
+    getAllAdminEvents().then((results) => {
+      if (active) setEvents(results)
+    }).catch((requestError) => {
+      if (!active) return
+      if (requestError.status === 401) { signOut(); navigate('/login'); return }
+      setLoadError(requestError.message || 'Events could not be loaded.')
+    }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [user, refreshKey])
+  }, [refreshKey, signOut])
 
-  if (user?.role !== 'admin') {
-    return <p className="p-8 text-center text-slate-600" role="status">Checking administrator access...</p>
+  const filteredEvents = useMemo(() => events.filter((event) => matchesFilters(event, activeFilters)), [events, activeFilters])
+  const pageCount = Math.max(1, Math.ceil(filteredEvents.length / PAGE_SIZE))
+  const visibleEvents = filteredEvents.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount)
+  }, [page, pageCount])
+
+  function updateFilter(event) {
+    setFilters((current) => ({ ...current, [event.target.name]: event.target.value }))
   }
 
-  function updateField(event) {
-    const { name, value } = event.target
-    setForm((current) => ({ ...current, [name]: value }))
-  }
-
-  function resetForm() {
-    setForm({ ...EMPTY_FORM })
-    setEditingEvent(null)
-    setFormError('')
-  }
-
-  function startEditing(event) {
-    setEditingEvent(event)
-    setForm({
-      event_code: event.event_code,
-      name: event.name,
-      venue: event.venue,
-      category: event.category,
-      event_date_time: toLocalDateTime(event.event_date_time),
-      ticket_price: String(event.ticket_price),
-      total_seats: String(event.total_seats),
-    })
-    setFormError('')
-    setNotice('')
-    document.getElementById('event-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-
-  async function submitForm(submitEvent) {
-    submitEvent.preventDefault()
-    setFormError('')
-    setNotice('')
-
-    const ticketPrice = Number(form.ticket_price)
-    const totalSeats = Number(form.total_seats)
-    const eventDate = new Date(form.event_date_time)
-    if (!form.event_code.trim() || !form.name.trim() || !form.venue.trim() || !form.event_date_time) {
-      setFormError('Complete all required fields before saving.')
-      return
-    }
-    if (!Number.isFinite(ticketPrice) || ticketPrice < 0) {
-      setFormError('Ticket price must be a valid amount of zero or more.')
-      return
-    }
-    if (!Number.isSafeInteger(totalSeats) || totalSeats < 1) {
-      setFormError('Total seats must be a positive whole number.')
-      return
-    }
-    if (Number.isNaN(eventDate.getTime())) {
-      setFormError('Enter a valid event date and time.')
-      return
-    }
-
-    const payload = {
-      event_code: form.event_code.trim(),
-      name: form.name.trim(),
-      venue: form.venue.trim(),
-      category: form.category,
-      event_date_time: eventDate.toISOString(),
-      ticket_price: ticketPrice,
-      total_seats: totalSeats,
-    }
-
-    setSubmitting(true)
-    try {
-      if (editingEvent) {
-        await updateEvent(editingEvent.id, payload)
-        setNotice('Event updated successfully.')
-      } else {
-        await createEvent(payload)
-        setNotice('Event created successfully.')
-      }
-      resetForm()
-      setRefreshKey((current) => current + 1)
-    } catch (error) {
-      if (error.status === 401) {
-        signOut()
-        navigate('/login')
-        return
-      }
-      setFormError(apiErrorMessage(error))
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  function updateSeatAmount(eventId, value) {
-    setSeatAmounts((current) => ({ ...current, [eventId]: value }))
-  }
-
-  async function handleAddSeats(submitEvent, event) {
-    submitEvent.preventDefault()
-    const additionalSeats = Number(seatAmounts[event.id] ?? 1)
-    if (!Number.isSafeInteger(additionalSeats) || additionalSeats < 1) {
-      setActionError('Enter a positive whole number of additional seats.')
-      return
-    }
-
-    setAddingSeatsId(event.id)
+  function applyFilters(event) {
+    event.preventDefault()
     setActionError('')
-    setNotice('')
-    try {
-      const updated = await addEventSeats(event.id, additionalSeats)
-      setNotice(`Added ${additionalSeats} seats to “${updated.name}”. ${updated.available_seats} seats are now available.`)
-      setRefreshKey((current) => current + 1)
-    } catch (error) {
-      if (error.status === 401) {
-        signOut()
-        navigate('/login')
-        return
-      }
-      setActionError(apiErrorMessage(error))
-    } finally {
-      setAddingSeatsId(null)
+    if (filters.date_from && filters.date_to && filters.date_from > filters.date_to) {
+      setActionError('The start date must be on or before the end date.')
+      return
     }
+    if (filters.min_price !== '' && filters.max_price !== '' && Number(filters.min_price) > Number(filters.max_price)) {
+      setActionError('The minimum price cannot exceed the maximum price.')
+      return
+    }
+    setActiveFilters({ ...filters })
+    setPage(1)
   }
+
+  function clearFilters() {
+    const empty = { name: '', venue: '', category: '', date_from: '', date_to: '', min_price: '', max_price: '' }
+    setFilters(empty)
+    setActiveFilters(empty)
+    setActionError('')
+    setPage(1)
+  }
+
   async function removeEvent(event) {
-    if (deletingId || !window.confirm(`Delete “${event.name}”? This action cannot be undone.`)) return
+    if (deletingId || !window.confirm(`Delete "${event.name}"? This action cannot be undone.`)) return
     setDeletingId(event.id)
-    setNotice('')
     setActionError('')
+    setNotice('')
     try {
       await deleteEvent(event.id)
-      setNotice(`“${event.name}” was deleted.`)
-      if (editingEvent?.id === event.id) resetForm()
-      setRefreshKey((current) => current + 1)
-    } catch (error) {
-      if (error.status === 401) {
-        signOut()
-        navigate('/login')
-        return
-      }
-      setActionError(apiErrorMessage(error))
+      setNotice(`"${event.name}" was deleted.`)
+      setRefreshKey((key) => key + 1)
+    } catch (requestError) {
+      if (requestError.status === 401) { signOut(); navigate('/login'); return }
+      setActionError(requestError.message || 'The event could not be deleted.')
     } finally {
       setDeletingId(null)
     }
   }
 
-  if (user?.role !== 'admin') return null
+  async function submitSeats(event) {
+    event.preventDefault()
+    const amount = Number(seatValue)
+    if (!Number.isSafeInteger(amount) || amount < 1) {
+      setActionError('Additional seats must be a positive whole number.')
+      return
+    }
+    setSavingSeats(true)
+    setActionError('')
+    setNotice('')
+    try {
+      const updated = await addEventSeats(seatEvent.id, amount)
+      setNotice(`Added ${amount} seats to "${updated.name}".`)
+      setSeatEvent(null)
+      setSeatValue('1')
+      setRefreshKey((key) => key + 1)
+    } catch (requestError) {
+      if (requestError.status === 401) { signOut(); navigate('/login'); return }
+      setActionError(requestError.message || 'Seats could not be added.')
+    } finally {
+      setSavingSeats(false)
+    }
+  }
 
   return (
-    <AppLayout activePath="/admin">
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-        <section className="rounded-3xl bg-gradient-to-r from-blue-800 to-blue-600 px-6 py-7 text-white shadow-sm sm:px-9 sm:py-9">
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-blue-100">Administrator tools</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Admin Events</h1>
-          <p className="mt-3 text-sm leading-6 text-blue-50 sm:text-base">Create and manage upcoming events.</p>
+    <AdminLayout activePath="/admin/events">
+      <div className="mx-auto max-w-7xl space-y-5">
+        <section className="flex flex-col justify-between gap-4 rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:p-6">
+          <div><p className="text-xs font-bold uppercase tracking-[0.14em] text-indigo-600">Event management</p><h2 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">Manage Events</h2><p className="mt-1 text-sm text-slate-500">Browse, update, and manage all events.</p></div>
+          <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2" onClick={() => navigate('/admin/events/add')} type="button"><span aria-hidden="true" className="text-lg">+</span> Add New Event</button>
         </section>
 
-        {notice && <p className="mt-6 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-900" role="status">{notice}</p>}
-        {actionError && <p className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">{actionError}</p>}
-        {loadError && <p className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">{loadError}</p>}
+        {notice && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900" role="status">{notice}</p>}
+        {actionError && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800" role="alert">{actionError}</p>}
 
-        <section aria-labelledby="event-form-title" className="mt-7 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm sm:p-6" id="event-form">
-          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <h2 className="text-xl font-bold text-slate-900" id="event-form-title">{editingEvent ? 'Edit event' : 'Create an event'}</h2>
-              <p className="mt-1 text-sm text-slate-600">Enter the event details. Available seats are managed by the booking system.</p>
-            </div>
-            {editingEvent && <button className="self-start rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600" onClick={resetForm} type="button">Cancel edit</button>}
-          </div>
-          <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={submitForm}>
-            <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-code">Event code</label><input className={inputClass} id="event-code" maxLength="64" name="event_code" onChange={updateField} required value={form.event_code} /></div>
-            <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-name">Event name</label><input className={inputClass} id="event-name" maxLength="200" name="name" onChange={updateField} required value={form.name} /></div>
-            <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-venue">Venue</label><input className={inputClass} id="event-venue" maxLength="200" name="venue" onChange={updateField} required value={form.venue} /></div>
-            <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-category">Category</label><select className={inputClass} id="event-category" name="category" onChange={updateField} required value={form.category}>{EVENT_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></div>
-            <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-date-time">Event date and time</label><input className={inputClass} id="event-date-time" name="event_date_time" onChange={updateField} required type="datetime-local" value={form.event_date_time} /></div>
-            <div><label className="text-sm font-semibold text-slate-700" htmlFor="ticket-price">Ticket price</label><input className={inputClass} id="ticket-price" min="0" name="ticket_price" onChange={updateField} required step="any" type="number" value={form.ticket_price} /></div>
-            <div><label className="text-sm font-semibold text-slate-700" htmlFor="total-seats">Total seats</label><input className={inputClass} id="total-seats" min="1" name="total_seats" onChange={updateField} required step="1" type="number" value={form.total_seats} /><p className="mt-1 text-xs text-slate-500">When editing, the backend adjusts availability and prevents reducing below booked tickets.</p></div>
-            <div className="flex items-end"><button className="min-h-11 w-full rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 disabled:cursor-wait disabled:opacity-60" disabled={submitting || Boolean(addingSeatsId) || Boolean(deletingId)} type="submit">{submitting ? 'Saving…' : editingEvent ? 'Save changes' : 'Create event'}</button></div>
-            {formError && <p className="sm:col-span-2 lg:col-span-4" role="alert"><span className="text-sm font-medium text-red-700">{formError}</span></p>}
+        <section className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm sm:p-5">
+          <form className="grid gap-3 sm:grid-cols-2 xl:grid-cols-7" onSubmit={applyFilters}>
+            <label className="text-xs font-semibold text-slate-600 xl:col-span-2">Search name or code<input className={inputClass + ' mt-1.5'} name="name" onChange={updateFilter} placeholder="Search events..." value={filters.name} /></label>
+            <label className="text-xs font-semibold text-slate-600">Venue<input className={inputClass + ' mt-1.5'} name="venue" onChange={updateFilter} placeholder="Any venue" value={filters.venue} /></label>
+            <label className="text-xs font-semibold text-slate-600">Category<select className={inputClass + ' mt-1.5'} name="category" onChange={updateFilter} value={filters.category}><option value="">All categories</option>{EVENT_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></label>
+            <label className="text-xs font-semibold text-slate-600">From<input className={inputClass + ' mt-1.5'} name="date_from" onChange={updateFilter} type="date" value={filters.date_from} /></label>
+            <label className="text-xs font-semibold text-slate-600">To<input className={inputClass + ' mt-1.5'} name="date_to" onChange={updateFilter} type="date" value={filters.date_to} /></label>
+            <div className="grid grid-cols-2 gap-2 sm:col-span-2 xl:col-span-1"><label className="text-xs font-semibold text-slate-600">Min price<input className={inputClass + ' mt-1.5'} min="0" name="min_price" onChange={updateFilter} placeholder="Any" step="any" type="number" value={filters.min_price} /></label><label className="text-xs font-semibold text-slate-600">Max price<input className={inputClass + ' mt-1.5'} min="0" name="max_price" onChange={updateFilter} placeholder="Any" step="any" type="number" value={filters.max_price} /></label></div>
+            <div className="flex items-end gap-2 sm:col-span-2 xl:col-span-7 xl:justify-end"><button className="min-h-10 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800" type="submit">Search events</button><button className="min-h-10 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50" onClick={clearFilters} type="button">Clear filters</button></div>
           </form>
         </section>
 
-        <section aria-busy={loading} aria-labelledby="events-list-title" className="mt-9">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div><h2 className="text-xl font-bold text-slate-900" id="events-list-title">Upcoming events</h2><p className="mt-1 text-sm text-slate-600">The current event API returns upcoming events only.</p></div>
-            <button className="self-start rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600" disabled={loading} onClick={() => setRefreshKey((current) => current + 1)} type="button">{loading ? 'Loading…' : 'Refresh events'}</button>
-          </div>
-          {loading && <LoadingEvents />}
-          {!loading && loadError && <div className="rounded-2xl border border-red-200 bg-white px-6 py-8 text-center" role="alert"><p className="text-sm text-red-700">{loadError}</p><button className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white" onClick={() => setRefreshKey((current) => current + 1)} type="button">Try again</button></div>}
-          {!loading && !loadError && events.length === 0 && <div className="rounded-2xl border border-blue-100 bg-white px-6 py-12 text-center"><h3 className="text-lg font-bold text-slate-900">No upcoming events</h3><p className="mt-2 text-sm text-slate-600">Create an event above to get started.</p></div>}
-          {!loading && !loadError && events.length > 0 && (
-            <div className="grid gap-4 lg:grid-cols-2">
-              {events.map((event) => (
-                <article className="rounded-2xl border border-blue-100 bg-white p-5 shadow-sm sm:p-6" key={event.id}>
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div><p className="text-xs font-semibold uppercase tracking-wide text-blue-800">{event.category} · {event.event_code}</p><h3 className="mt-2 text-lg font-bold text-slate-900">{event.name}</h3><p className="mt-1 text-sm text-slate-600">{event.venue}</p></div>
-                    <p className="text-sm font-semibold text-slate-700">{formatDate(event.event_date_time)}</p>
-                  </div>
-                  <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-3">
-                    <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Ticket price</dt><dd className="mt-1 text-sm font-semibold text-slate-900">{formatPrice(event.ticket_price)}</dd></div>
-                    <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total seats</dt><dd className="mt-1 text-sm font-semibold text-slate-900">{event.total_seats}</dd></div>
-                    <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Available seats</dt><dd className="mt-1 text-sm font-semibold text-slate-900">{event.available_seats}</dd></div>
-                  </dl>
-                  <form className="mt-5 border-t border-slate-100 pt-4" onSubmit={(submitEvent) => handleAddSeats(submitEvent, event)}>
-                    <label className="text-sm font-semibold text-slate-700" htmlFor={`add-seats-${event.id}`}>Add seats</label>
-                    <p className="mt-1 text-xs text-slate-500">Current available seats: {event.available_seats}</p>
-                    <div className="mt-2 flex flex-col gap-3 sm:flex-row">
-                      <input
-                        className="min-h-10 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:max-w-40"
-                        id={`add-seats-${event.id}`}
-                        min="1"
-                        onChange={(inputEvent) => updateSeatAmount(event.id, inputEvent.target.value)}
-                        required
-                        step="1"
-                        type="number"
-                        value={seatAmounts[event.id] ?? '1'}
-                      />
-                      <button className="min-h-10 rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-wait disabled:opacity-60" disabled={Boolean(addingSeatsId) || submitting || Boolean(deletingId)} type="submit">
-                        {addingSeatsId === event.id ? 'Adding seats…' : 'Add seats'}
-                      </button>
-                    </div>
-                  </form>
-                  <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-4">
-                    <button className="min-h-10 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 disabled:opacity-50" disabled={submitting || Boolean(deletingId) || Boolean(addingSeatsId)} onClick={() => startEditing(event)} type="button">Edit</button>
-                    <button className="min-h-10 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2 disabled:opacity-50" disabled={Boolean(deletingId) || submitting || Boolean(addingSeatsId)} onClick={() => removeEvent(event)} type="button">{deletingId === event.id ? 'Deleting…' : 'Delete'}</button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
+        {loadError && <div className="rounded-2xl border border-rose-200 bg-white p-5" role="alert"><p className="text-sm text-rose-800">{loadError}</p><button className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white" onClick={() => setRefreshKey((key) => key + 1)} type="button">Try again</button></div>}
+
+        <section aria-busy={loading} className="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-5"><div><h3 className="font-bold text-slate-950">All Events</h3><p className="mt-1 text-xs text-slate-500">{loading ? 'Loading event records...' : `Showing ${visibleEvents.length ? (page - 1) * PAGE_SIZE + 1 : 0}-${Math.min(page * PAGE_SIZE, filteredEvents.length)} of ${filteredEvents.length} events`}</p></div><span className="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700">{events.length.toLocaleString()} total</span></div>
+          {loading && <div className="p-10 text-center text-sm text-slate-500" role="status">Loading event records...</div>}
+          {!loading && !loadError && filteredEvents.length === 0 && <div className="p-10 text-center"><span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 font-bold text-indigo-700">EV</span><h3 className="mt-3 font-semibold text-slate-900">No matching events</h3><p className="mt-1 text-sm text-slate-600">Try adjusting your filters or add a new event.</p></div>}
+          {!loading && !loadError && visibleEvents.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[870px] border-collapse text-left text-sm">
+            <thead className="bg-slate-50/80 text-[11px] uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Event</th><th className="px-3 py-3">Category</th><th className="px-3 py-3">Date &amp; Time</th><th className="px-3 py-3">Price</th><th className="px-3 py-3">Available Seats</th><th className="px-4 py-3 text-right">Actions</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">{visibleEvents.map((event) => <tr className="transition hover:bg-indigo-50/40" key={event.id}>
+              <td className="px-4 py-3"><div className="flex min-w-64 items-center gap-3"><CategoryImage category={event.category} className="h-14 w-20 shrink-0 rounded-lg" /><div className="min-w-0"><p className="truncate text-xs font-bold text-indigo-700">{event.event_code}</p><p className="mt-0.5 max-w-56 truncate font-bold text-slate-950">{event.name}</p><p className="mt-0.5 max-w-56 truncate text-xs text-slate-500">{event.venue}</p></div></div></td>
+              <td className="px-3 py-3"><span className="inline-flex rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold capitalize text-violet-800">{event.category}</span></td>
+              <td className="whitespace-nowrap px-3 py-3"><p className="font-semibold text-slate-800">{formatDate(event.event_date_time)}</p><p className="mt-0.5 text-xs text-slate-500">{formatTime(event.event_date_time)}</p></td>
+              <td className="whitespace-nowrap px-3 py-3 font-semibold text-slate-800">{formatPrice(event.ticket_price)}</td><td className="px-3 py-3"><SeatBadge seats={event.available_seats} /></td>
+              <td className="px-4 py-3"><div className="flex justify-end gap-2"><button aria-label={`Edit ${event.name}`} className="rounded-lg bg-blue-50 px-2.5 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100" onClick={() => navigate('/admin/events/edit/' + encodeURIComponent(event.id))} type="button">Edit</button><button aria-label={`Add seats to ${event.name}`} className="rounded-lg bg-violet-50 px-2.5 py-2 text-xs font-bold text-violet-800 hover:bg-violet-100" onClick={() => { setSeatEvent(event); setSeatValue('1'); setActionError('') }} type="button">+ Seats</button><button aria-label={`Delete ${event.name}`} className="rounded-lg bg-rose-50 px-2.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50" disabled={Boolean(deletingId)} onClick={() => removeEvent(event)} type="button">{deletingId === event.id ? '...' : 'Delete'}</button></div></td>
+            </tr>)}</tbody>
+          </table></div>}
+          {!loading && !loadError && filteredEvents.length > 0 && <nav aria-label="Event pages" className="flex items-center justify-between border-t border-slate-100 px-4 py-4 sm:px-5"><p className="text-xs text-slate-500">Page {page} of {pageCount}</p><div className="flex gap-2"><button className="min-h-9 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40" disabled={page <= 1} onClick={() => setPage((current) => current - 1)} type="button">Previous</button><button className="min-h-9 rounded-lg bg-indigo-700 px-3 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-40" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)} type="button">Next</button></div></nav>}
         </section>
-      </main>
-    </AppLayout>
+      </div>
+
+      {seatEvent && <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingSeats) setSeatEvent(null) }}>
+        <section aria-labelledby="add-seats-title" aria-modal="true" className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog">
+          <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5"><div><span aria-hidden="true" className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 font-black text-violet-700">+</span><h2 className="mt-3 text-xl font-extrabold text-slate-950" id="add-seats-title">Add Seats</h2><p className="mt-1 text-sm text-slate-500">Increase the capacity for this event.</p></div><button aria-label="Close" className="rounded-lg px-2 py-1 text-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700" disabled={savingSeats} onClick={() => setSeatEvent(null)} type="button">×</button></div>
+          <div className="mx-6 mt-5 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3"><CategoryImage category={seatEvent.category} className="h-14 w-20 shrink-0 rounded-lg" /><div className="min-w-0"><p className="truncate text-xs font-bold text-indigo-700">{seatEvent.event_code}</p><p className="truncate text-sm font-bold text-slate-950">{seatEvent.name}</p><p className="mt-0.5 text-xs text-slate-500">Available now: {seatEvent.available_seats}</p></div></div>
+          <form className="space-y-5 p-6" onSubmit={submitSeats}><label className="block text-sm font-semibold text-slate-700" htmlFor="additional-seats">Additional seats<input autoFocus className={inputClass + ' mt-1.5'} id="additional-seats" min="1" onChange={(event) => setSeatValue(event.target.value)} required step="1" type="number" value={seatValue} /></label><div className="flex justify-end gap-3"><button className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" disabled={savingSeats} onClick={() => setSeatEvent(null)} type="button">Cancel</button><button className="rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50" disabled={savingSeats} type="submit">{savingSeats ? 'Adding...' : '+ Add Seats'}</button></div></form>
+        </section>
+      </div>}
+    </AdminLayout>
   )
 }

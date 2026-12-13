@@ -1,9 +1,12 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getUpcomingEvents, searchUpcomingEvents } from '../api/events.js'
+import { getMyBookings } from '../api/bookings.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import AppLayout from '../components/AppLayout.jsx'
 import EventCard from '../components/EventCard.jsx'
+import CategoryImage from '../components/CategoryImage.jsx'
 import { EVENT_CATEGORIES } from '../constants/eventCategories.js'
+import { navigate } from '../utils/navigation.js'
 
 const PAGE_SIZE = 9
 const EMPTY_FILTERS = {
@@ -32,6 +35,10 @@ function toDateTimeBoundary(date, endOfDay = false) {
   return `${date}T${endOfDay ? '23:59:59.999' : '00:00:00'}Z`
 }
 
+function formatPrice(value) {
+  return new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
+}
+
 export default function EventsPage() {
   const { signOut, user } = useAuth()
   const [events, setEvents] = useState([])
@@ -44,6 +51,20 @@ export default function EventsPage() {
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [appliedSearch, setAppliedSearch] = useState(null)
   const [bookingConfirmation, setBookingConfirmation] = useState(null)
+  const [recentBookings, setRecentBookings] = useState([])
+
+  useEffect(() => {
+    let active = true
+    getMyBookings({ limit: 3, skip: 0 })
+      .then((result) => { if (active) setRecentBookings(result) })
+      .catch((requestError) => {
+        if (active && requestError.status === 401) {
+          signOut()
+          navigate('/login')
+        }
+      })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -119,6 +140,7 @@ export default function EventsPage() {
 
   function handleBookingSuccess(eventId, booking) {
     setBookingConfirmation({ eventId, booking })
+    getMyBookings({ limit: 3, skip: 0 }).then(setRecentBookings).catch(() => {})
     refreshEvents()
   }
 
@@ -126,68 +148,53 @@ export default function EventsPage() {
 
   return (
     <AppLayout activePath="/events">
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-        <section className="flex flex-col gap-5 rounded-3xl bg-gradient-to-r from-blue-800 to-blue-600 px-6 py-7 text-white shadow-sm sm:flex-row sm:items-end sm:justify-between sm:px-9 sm:py-9">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-blue-100">Your next great memory</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Upcoming events</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-blue-50 sm:text-base">Welcome, {user?.name}. Explore what’s coming up.</p>
+      <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8">
+        <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-violet-900 px-6 py-8 text-white shadow-sm sm:px-9 sm:py-9">
+          <img alt="" aria-hidden="true" className="absolute inset-y-0 right-0 -z-10 h-full w-2/3 object-cover opacity-40" src="/images/event-categories/concert.svg" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950 via-blue-950/80 to-violet-900/20" />
+          <div className="relative max-w-2xl">
+            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-violet-300">Welcome to Event Ticket Booking</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Your next big event awaits!</h1>
+            <p className="mt-3 text-sm leading-6 text-blue-50 sm:text-base">Discover and book the best events in town, {user?.name}.</p>
+            <button className="mt-5 min-h-11 rounded-full bg-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow transition hover:bg-violet-500 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-violet-800" onClick={() => document.getElementById('events-list')?.scrollIntoView({ behavior: 'smooth' })} type="button">Explore events <span aria-hidden="true">→</span></button>
           </div>
-          <button className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl border border-white/40 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-blue-700 disabled:cursor-wait disabled:opacity-60 sm:self-auto" disabled={loading} onClick={refreshEvents} type="button">
-            <span aria-hidden="true">↻</span>{loading ? 'Refreshing…' : 'Refresh events'}
-          </button>
         </section>
 
-        <section aria-labelledby="event-filters-title" className="mt-7 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm sm:p-6">
-          <div className="mb-4">
-            <h2 className="text-lg font-bold text-slate-900" id="event-filters-title">Find an event</h2>
-            <p className="mt-1 text-sm text-slate-600">Search by name or venue, then narrow the results with filters.</p>
-          </div>
-          <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={applyFilters}>
+        <form aria-labelledby="event-filters-title" className="mt-5 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm sm:p-5" onSubmit={applyFilters}>
+          <h2 className="sr-only" id="event-filters-title">Find an event</h2>
+          <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(180px,1fr)_minmax(160px,0.8fr)_minmax(170px,0.8fr)_auto_auto]">
             <div>
-              <label className="text-sm font-semibold text-slate-700" htmlFor="event-name">Event name</label>
-              <input autoComplete="off" className={fieldClass} id="event-name" name="name" onChange={updateFilter} placeholder="Search event names" type="search" value={filters.name} />
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-500" htmlFor="event-name">Search events</label>
+              <input autoComplete="off" className={fieldClass} id="event-name" name="name" onChange={updateFilter} placeholder="Search event names…" type="search" value={filters.name} />
             </div>
             <div>
-              <label className="text-sm font-semibold text-slate-700" htmlFor="event-venue">Venue</label>
-              <input autoComplete="off" className={fieldClass} id="event-venue" name="venue" onChange={updateFilter} placeholder="Search venues" type="search" value={filters.venue} />
-            </div>
-            <div>
-              <label className="text-sm font-semibold text-slate-700" htmlFor="event-category">Category</label>
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-500" htmlFor="event-category">Category</label>
               <select className={fieldClass} id="event-category" name="category" onChange={updateFilter} value={filters.category}>
-                <option value="">All categories</option>
+                <option value="">All events</option>
                 {EVENT_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-sm font-semibold text-slate-700" htmlFor="date-from">From date</label>
-                <input className={fieldClass} id="date-from" name="date_from" onChange={updateFilter} type="date" value={filters.date_from} />
-              </div>
-              <div>
-                <label className="text-sm font-semibold text-slate-700" htmlFor="date-to">To date</label>
-                <input className={fieldClass} id="date-to" name="date_to" onChange={updateFilter} type="date" value={filters.date_to} />
-              </div>
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-500" htmlFor="date-from">Select date</label>
+              <input className={fieldClass} id="date-from" name="date_from" onChange={updateFilter} type="date" value={filters.date_from} />
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:col-span-2">
-              <div>
-                <label className="text-sm font-semibold text-slate-700" htmlFor="min-price">Minimum price</label>
-                <input className={fieldClass} id="min-price" min="0" name="min_price" onChange={updateFilter} placeholder="0" step="any" type="number" value={filters.min_price} />
-              </div>
-              <div>
-                <label className="text-sm font-semibold text-slate-700" htmlFor="max-price">Maximum price</label>
-                <input className={fieldClass} id="max-price" min="0" name="max_price" onChange={updateFilter} placeholder="Any" step="any" type="number" value={filters.max_price} />
-              </div>
+            <button className="min-h-11 rounded-lg bg-violet-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-800 focus:outline-none focus:ring-2 focus:ring-violet-600 focus:ring-offset-2" type="submit">Search</button>
+            <button className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-violet-600 focus:ring-offset-2" onClick={clearFilters} type="button">Clear</button>
+          </div>
+          <details className="mt-3 border-t border-slate-100 pt-3">
+            <summary className="w-fit cursor-pointer text-sm font-semibold text-violet-800">More filters</summary>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div><label className="text-sm font-semibold text-slate-700" htmlFor="event-venue">Venue</label><input autoComplete="off" className={fieldClass} id="event-venue" name="venue" onChange={updateFilter} placeholder="Search venues" type="search" value={filters.venue} /></div>
+              <div><label className="text-sm font-semibold text-slate-700" htmlFor="date-to">To date</label><input className={fieldClass} id="date-to" name="date_to" onChange={updateFilter} type="date" value={filters.date_to} /></div>
+              <div><label className="text-sm font-semibold text-slate-700" htmlFor="min-price">Minimum price</label><input className={fieldClass} id="min-price" min="0" name="min_price" onChange={updateFilter} placeholder="0" step="any" type="number" value={filters.min_price} /></div>
+              <div><label className="text-sm font-semibold text-slate-700" htmlFor="max-price">Maximum price</label><input className={fieldClass} id="max-price" min="0" name="max_price" onChange={updateFilter} placeholder="Any" step="any" type="number" value={filters.max_price} /></div>
             </div>
-            <div className="flex flex-wrap items-end gap-3 sm:col-span-2 lg:col-span-2 lg:justify-end">
-              <button className="min-h-11 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2" type="submit">Search events</button>
-              <button className="min-h-11 rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2" onClick={clearFilters} type="button">Clear filters</button>
-            </div>
-            {filterError && <p className="sm:col-span-2 lg:col-span-4" role="alert"><span className="text-sm font-medium text-red-700">{filterError}</span></p>}
-          </form>
-        </section>
+          </details>
+          {filterError && <p className="mt-3 text-sm font-medium text-red-700" role="alert">{filterError}</p>}
+        </form>
 
-        <section aria-busy={loading} aria-label="Upcoming events list" className="mt-8">
+        <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <section aria-busy={loading} aria-label="Upcoming events list" className="min-w-0" id="events-list">
           {!loading && !error && events.length > 0 && (
             <p className="mb-4 text-sm text-slate-600" aria-live="polite">Showing {events.length} event{events.length === 1 ? '' : 's'} · Page {page}{isFiltering ? ' · Search results' : ''}</p>
           )}
@@ -230,6 +237,32 @@ export default function EventsPage() {
             </>
           )}
         </section>
+        <aside aria-label="My bookings" className="space-y-5">
+          <section className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4">
+              <h2 className="text-base font-bold text-slate-900">Recent Bookings</h2>
+              <a className="text-sm font-semibold text-violet-800 hover:text-violet-600" href="/bookings">View all <span aria-hidden="true">→</span></a>
+            </div>
+            {recentBookings.length > 0 ? (
+              <ul className="divide-y divide-slate-100 px-4">
+                {recentBookings.map((booking) => (
+                  <li className="flex gap-3 py-4" key={booking.id}>
+                    <CategoryImage category={booking.event?.category} className="h-20 w-20 shrink-0 rounded-xl" />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-sm font-bold text-slate-900">{booking.event?.name || 'Event details unavailable'}</h3>
+                      <p className="mt-1 truncate text-xs text-slate-600">{booking.event?.venue || 'Venue unavailable'}</p>
+                      <p className="mt-2 text-xs font-medium text-slate-700">{booking.ticket_quantity} ticket{booking.ticket_quantity === 1 ? '' : 's'} · {formatPrice(booking.total_price)}</p>
+                      <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${booking.status === 'confirmed' ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'}`}>{booking.status === 'confirmed' ? 'Confirmed' : 'Cancelled'}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="px-4 py-6 text-sm text-slate-600">No bookings yet. Book an event and it will appear here.</div>
+            )}
+          </section>
+        </aside>
+        </div>
       </main>
     </AppLayout>
   )
