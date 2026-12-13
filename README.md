@@ -321,3 +321,4 @@ I remained involved throughout the development process by reviewing the suggeste
 Using these tools helped me strengthen my understanding of React, FastAPI, JWT authentication, MongoDB integration, REST API communication, and Test-Driven Development.
 
 I take responsibility for the final application, including understanding its implementation, explaining the technical decisions, and verifying that its functionality meets the project requirements.
+
