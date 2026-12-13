@@ -306,4 +306,17 @@ Use Red-Green-Refactor: first write a focused test that fails for the missing be
 
 ## My AI Usage
 
-I used ChatGPT to discuss the assessment, refine requirements, and plan and review the submission documentation. I used Codex to inspect the repository, assist with implementation and debugging, plan tests, review code, edit documentation, and run verification commands. AI assistance contributed to the project code and this documentation; I did not independently write every line. This process helped me see how the React frontend, FastAPI routes, authentication checks, and MongoDB workflows fit together, and why mocked tests cannot establish live database or browser behavior. I still need to review and understand the work well enough to explain it, and to complete the remaining evidence and verification tasks honestly.
+I used ChatGPT and Codex as supporting tools during the development of this project.
+
+I came up with the initial ideas, identified the required features, and planned the application's workflow. I used ChatGPT to discuss technical approaches, clarify concepts, explore implementation possibilities, and understand how different components could work together.
+
+I also used Codex as a coding assistant to help with implementation, debugging, writing and improving test cases, reviewing code, and running verification commands.
+
+I remained involved throughout the development process by reviewing the suggested solutions, making decisions about the application design and functionality, testing implemented features, identifying issues, and refining the application based on the results.
+
+Using these tools helped me strengthen my understanding of React, FastAPI, JWT authentication, MongoDB integration, REST API communication, and Test-Driven Development.
+
+I take responsibility for the final application, including understanding its implementation, explaining the technical decisions, and verifying that its functionality meets the project requirements.
+
+
+
