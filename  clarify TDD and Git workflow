@@ -1,0 +1,18 @@
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/README.md b/README.md[m
+[1mindex 7a1edeb..05ab7bd 100644[m
+[1m--- a/README.md[m
+[1m+++ b/README.md[m
+[36m@@ -302,7 +302,11 @@[m [mThe frontend tests cover ticket quantity validation and total price calculation,[m
+ [m
+ ## TDD and Git Workflow[m
+ [m
+[31m-Use Red-Green-Refactor: first write a focused test that fails for the missing behavior, implement the smallest change that makes it pass, then improve the code while keeping the test suite passing. Keep commits meaningful and scoped so each one records a coherent change and makes progress easy to review. For every commit that used AI assistance, the assessment requires an AI co-author trailer after two blank lines, using the AI tool name and the assessment's prescribed address: `Co-authored-by: <AI tool name> <AI@users.noreply.github.com>`.[m
+[32m+[m[32mI used backend tests to check registration, authentication, event management, booking, seat availability, and cancellation behavior. The Git history shows `backend/tests/test_auth.py` added in commit `4d2b6d8` before the JWT authentication implementation in `941a757`, providing test-first ordering for authentication. The history does not record a failing test run, and tests for several other backend features were committed alongside their implementations, so it does not establish a complete Red-Green-Refactor sequence for the whole project.[m
+[32m+[m
+[32m+[m[32mI ran the backend test suite with `pytest` and the frontend tests with `npm test`; the latest observed results were 161 backend tests and 3 frontend tests passing. The backend workflow tests use mocks and fakes, and the frontend tests cover ticket quantity validation and total price calculation rather than complete browser workflows. See [`TEST_REPORT.md`](TEST_REPORT.md) for the results and limitations.[m
+[32m+[m
+[32m+[m[32mI used Git commits to record project progress. The history contains AI co-author trailers, but earlier AI-assisted commits do not all use the assessment's required address and spacing. Commit `e614115` uses `Co-authored-by: Codex <AI@users.noreply.github.com>` with two blank lines before the trailer; the historical commits should not be described as uniformly compliant.[m
+ [m
+ ## My AI Usage[m
+ [m
